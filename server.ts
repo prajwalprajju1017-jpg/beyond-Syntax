@@ -91,7 +91,7 @@ import type {
   SkillLevel,
 } from './src/types.ts';
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const ALLOWED_EXPLANATION_LANGS: ExplanationLanguage[] = [
   'English',
   'Kannada',
@@ -174,6 +174,34 @@ function persistGeminiKeyToEnv(apiKey: string) {
 
 async function startServer() {
   const app = express();
+  const allowedOrigins = new Set([
+    'https://beyond-syntax-app.vercel.app',
+    'http://localhost:3000',
+    'http://localhost:5173',
+    ...(process.env.ALLOWED_ORIGINS || '')
+      .split(',')
+      .map((s) => s.trim().replace(/\/+$/, ''))
+      .filter(Boolean),
+  ]);
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && allowedOrigins.has(origin.replace(/\/+$/, ''))) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Content-Type, Authorization, X-Requested-With, Accept'
+      );
+      res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
   app.use(express.json({ limit: '200kb' }));
 
   app.get('/api/health', (_req, res) => {
