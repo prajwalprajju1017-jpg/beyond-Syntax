@@ -1,0 +1,6 @@
+{
+  "name": "Code-to-Concept",
+  "description": "Don't Just Fix the Error. Understand Your Thinking. Student-focused programming learning platform connecting isolated code execution, AST/diagnostic mistake analysis, multilingual AI mentor paths in 7 languages, targeted practice, and real progress analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,157 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  code, pre, kbd, .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes pulseGlow {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 6s ease-in-out infinite;
+}
+
+.animate-pulse-glow {
+  animation: pulseGlow 4s ease-in-out infinite;
+}
+
+/* Restrained scrollbar for Metallic Night workspace */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(34, 211, 238, 0.45);
+}
+
+/* CodeMirror height & crisp typography containment */
+.cm-editor {
+  height: 100%;
+  font-family: var(--font-mono) !important;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.cm-editor.cm-focused {
+  outline: none;
+}
+
+/* Visual Code Thinking — Monaco active execution & error line highlights */
+.c2c-exec-line {
+  background: rgba(32, 217, 210, 0.14) !important;
+  border-left: 3px solid #20D9D2 !important;
+}
+
+.c2c-exec-line-error {
+  background: rgba(244, 63, 94, 0.16) !important;
+  border-left: 3px solid #f43f5e !important;
+}
+
+.c2c-exec-glyph {
+  background: #20D9D2;
+  border-radius: 9999px;
+  width: 8px !important;
+  height: 8px !important;
+  margin-top: 6px;
+  margin-left: 4px;
+  box-shadow: 0 0 8px rgba(32, 217, 210, 0.85);
+}
+
+.c2c-exec-glyph-error {
+  background: #f43f5e;
+  border-radius: 9999px;
+  width: 8px !important;
+  height: 8px !important;
+  margin-top: 6px;
+  margin-left: 4px;
+  box-shadow: 0 0 8px rgba(244, 63, 94, 0.85);
+}
+
+.c2c-syntax-token-error {
+  background: rgba(244, 63, 94, 0.24) !important;
+  border-bottom: 2px wavy #f43f5e !important;
+  border-radius: 2px;
+}
+
+.c2c-diag-warning-token {
+  background: rgba(245, 158, 11, 0.16) !important;
+  border-bottom: 2px wavy #f59e0b !important;
+  border-radius: 2px;
+}
+
+.c2c-exec-line-warning {
+  background: rgba(245, 158, 11, 0.1) !important;
+  border-left: 3px solid #f59e0b !important;
+}
+
+.c2c-diag-info-token {
+  background: rgba(32, 217, 210, 0.14) !important;
+  border-bottom: 2px dotted #20D9D2 !important;
+  border-radius: 2px;
+}
+
+.c2c-exec-glyph-warning {
+  background: #f59e0b;
+  border-radius: 9999px;
+  width: 8px !important;
+  height: 8px !important;
+  margin-top: 6px;
+  margin-left: 4px;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
