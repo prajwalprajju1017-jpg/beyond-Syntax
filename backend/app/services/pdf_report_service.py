@@ -80,7 +80,7 @@ class _NumberedCanvas(canvas.Canvas):
         self.rect(0, h - 14.7 * mm, w, 0.7 * mm, fill=1, stroke=0)
         self.setFillColor(colors.white)
         self.setFont("Helvetica-Bold", 9.5)
-        self.drawString(16 * mm, h - 9.2 * mm, "Code-to-Concept  |  Beyond Syntax")
+        self.drawString(16 * mm, h - 9.2 * mm, "Beyond Syntax")
         self.setFont("Helvetica", 8.5)
         self.setFillColor(colors.HexColor("#CBD5E1"))
         self.drawRightString(w - 16 * mm, h - 9.2 * mm, f"Progress Report  ·  {self._generated_date}")
@@ -207,8 +207,8 @@ def build_progress_report_pdf(data: dict[str, Any]) -> bytes:
         rightMargin=16 * mm,
         topMargin=20 * mm,
         bottomMargin=18 * mm,
-        title=f"Code-to-Concept Progress Report - {student_name}",
-        author="Code-to-Concept (Beyond Syntax)",
+        title=f"Beyond Syntax Progress Report - {student_name}",
+        author="Beyond Syntax",
     )
 
     base = getSampleStyleSheet()
@@ -240,7 +240,7 @@ def build_progress_report_pdf(data: dict[str, Any]) -> bytes:
     # GROUP 1: COVER & STUDENT SUMMARY (Page 1)
     if "student_profile" in selected or "learning_overview" in selected:
         story.append(Paragraph("Student Learning Progress Report", styles["hero_title"]))
-        story.append(Paragraph(f"Code-to-Concept (Beyond Syntax)  ·  Reporting Period: {period_str}", styles["hero_sub"]))
+        story.append(Paragraph(f"Beyond Syntax  ·  Reporting Period: {period_str}", styles["hero_sub"]))
 
         if "student_profile" in selected:
             langs_sel = ", ".join(student.get("enabledLanguages") or []) or "Not specified"

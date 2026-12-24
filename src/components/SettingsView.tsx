@@ -125,7 +125,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       }
 
       const downloadName =
-        filename || `Code-to-Concept_Progress_Report_${new Date().toISOString().slice(0, 10)}.pdf`;
+        filename || `Beyond_Syntax_Progress_Report_${new Date().toISOString().slice(0, 10)}.pdf`;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;

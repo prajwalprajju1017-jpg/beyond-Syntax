@@ -996,7 +996,7 @@ async function startServer() {
     try {
       const { pdfBase64 } = await renderProgressReportPdf(reportPayload);
       const pdfBuffer = Buffer.from(pdfBase64, 'base64');
-      const fileName = `Code-to-Concept_Progress_Report_${todayYmd}.pdf`;
+      const fileName = `Beyond_Syntax_Progress_Report_${todayYmd}.pdf`;
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
       res.setHeader('Cache-Control', 'no-store');
