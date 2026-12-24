@@ -336,21 +336,21 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       <AmbientCodeField3D resolvedTheme={resolvedTheme} intensity="normal" />
 
       {/* Glass Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/75 dark:bg-[#0B1117]/75 backdrop-blur-xl px-6 lg:px-12 py-3.5 flex items-center justify-between gap-6">
-        <div className="flex items-center gap-3 whitespace-nowrap shrink-0">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500/25 to-indigo-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-600 dark:text-cyan-400 shadow-sm shadow-cyan-500/15">
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/75 dark:bg-[#0B1117]/75 backdrop-blur-xl px-4 sm:px-6 lg:px-12 py-3 sm:py-3.5 flex items-center justify-between gap-2 sm:gap-6">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 shrink">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-xl bg-gradient-to-br from-cyan-500/25 to-indigo-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-600 dark:text-cyan-400 shadow-sm shadow-cyan-500/15">
             <Code2 className="w-4 h-4" />
           </div>
-          <div>
-            <span className="font-display font-semibold text-lg tracking-tight block leading-none">
+          <div className="min-w-0">
+            <span className="font-display font-semibold text-base sm:text-lg tracking-tight block leading-none truncate">
               Beyond Syntax
             </span>
-            <span className="text-[10px] font-mono text-cyan-600 dark:text-cyan-400/85">
+            <span className="hidden sm:block text-[10px] font-mono text-cyan-600 dark:text-cyan-400/85 truncate">
               INTERACTIVE 3D LEARNING ENGINE
             </span>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <div className="text-xs text-slate-500 dark:text-slate-400 hidden md:block whitespace-nowrap">
             {t.auth.tagline}
           </div>
@@ -358,25 +358,25 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         </div>
       </header>
 
-      <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-5 sm:px-6 lg:px-10 py-8 lg:py-12 space-y-10">
+      <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-10 py-5 sm:py-8 lg:py-12 space-y-8 sm:space-y-10 min-w-0">
         {/* Top Hero Grid: Interactive 3D Showcase + Auth Card */}
-        <div className="grid lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+        <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-10 items-start min-w-0">
           {/* Left Column: Hero + Interactive 3D Concept Core */}
-          <section className="lg:col-span-7 space-y-6">
+          <section className="lg:col-span-7 space-y-5 sm:space-y-6 min-w-0 w-full max-w-full">
             <motion.div
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.45 }}
-              className="space-y-3.5"
+              className="space-y-3 sm:space-y-3.5 min-w-0"
             >
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/12 border border-cyan-500/30 text-xs font-medium text-cyan-700 dark:text-cyan-300">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>{t.auth.badge}</span>
+              <div className="inline-flex max-w-full items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/12 border border-cyan-500/30 text-[11px] sm:text-xs font-medium text-cyan-700 dark:text-cyan-300">
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{t.auth.badge}</span>
               </div>
-              <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.75rem] font-semibold tracking-tight leading-[1.12] text-balance">
+              <h1 className="font-display text-2xl sm:text-4xl lg:text-[2.75rem] font-semibold tracking-tight leading-[1.15] text-balance break-words">
                 {t.auth.heroTitle}
               </h1>
-              <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
+              <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl break-words">
                 {t.auth.heroSubtitle}
               </p>
             </motion.div>

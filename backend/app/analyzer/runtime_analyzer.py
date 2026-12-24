@@ -49,6 +49,7 @@ def analyze_python_runtime_error(
     conf_label: str | None = None
     analysis = exc_msg
     category = "Runtime Error"
+    status_badge: str | None = None
     quick_fix: QuickFixProposal | None = None
     alts: list[SuggestionAlternative] = []
 
@@ -166,13 +167,51 @@ def analyze_python_runtime_error(
         conf_label = "high"
         analysis = f"An operation or function call received incompatible types or arguments: {exc_msg}."
 
-    # 5. ValueError
+    # 5. ValueError (distinguish input format mismatch from generic ValueError)
     elif exc_type == "ValueError":
-        category = "Data Type / Value Error"
-        suggested = "Validate input format or value range before conversion/unpacking."
-        confidence = 0.90
+        is_input_conversion = (
+            "input(" in raw_line
+            and any(k in exc_msg.lower() for k in ("invalid literal", "could not convert", "not enough values"))
+        )
+        if is_input_conversion:
+            category = "Input Handling Error"
+            incorrect_token = None
+            status_badge = "Valid Code · Invalid Input Format"
+            suggested = (
+                "1. Provide input matching the expected type in the Code Studio Input panel "
+                "(e.g., an integer for int(input())). "
+                "2. If multiple values are requested, supply each on its own line. "
+                "3. Optionally wrap conversion in try/except ValueError."
+            )
+            analysis = (
+                f"Your input statement is valid, but the supplied input could not be converted ({exc_msg}). "
+                "Update the input format in the Code Studio input panel."
+            )
+            confidence = 0.96
+            conf_label = "high"
+        else:
+            category = "Data Type / Value Error"
+            suggested = "Validate input format or value range before conversion/unpacking."
+            confidence = 0.90
+            conf_label = "high"
+            analysis = f"A function received an argument of the right type, but with an invalid value ({exc_msg})."
+
+    # 5b. EOFError (missing/exhausted stdin in input())
+    elif exc_type == "EOFError":
+        category = "Input Handling Error"
+        incorrect_token = None
+        status_badge = "Valid Code · Stdin Missing"
+        suggested = (
+            "1. Provide the required input in the Code Studio input panel. "
+            "2. Verify that the input format matches what the program expects. "
+            "3. If multiple inputs are requested (or input is inside a loop), provide all required values on separate lines."
+        )
+        analysis = (
+            "The program requested input, but no input (or not enough lines) was available through the execution environment (EOF reached). "
+            "Your input statement is valid — this is not a syntax error."
+        )
+        confidence = 0.98
         conf_label = "high"
-        analysis = f"A function received an argument of the right type, but with an invalid value ({exc_msg})."
 
     # 6. ZeroDivisionError
     elif exc_type == "ZeroDivisionError":
@@ -300,5 +339,6 @@ def analyze_python_runtime_error(
             alternatives=alts,
             quickFix=quick_fix,
             technicalDetails=stderr.strip(),
+            statusBadge=status_badge,
         )
     ]

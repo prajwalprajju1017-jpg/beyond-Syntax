@@ -43,6 +43,10 @@ def compute_analysis_statuses(
         "label": "Syntax Error" if syntax_errs else "Syntax Analysis: Clean",
     }
 
+    input_errs = [
+        d for d in diagnostics
+        if d.get("category") in {"Input Handling Error", "Execution Environment Error", "MISSING_STANDARD_INPUT"}
+    ]
     if exec_status is None:
         runtime_status = {"status": "not_run", "label": "Runtime Analysis: Not Run"}
     elif exec_status == "success":
@@ -51,6 +55,8 @@ def compute_analysis_statuses(
         runtime_status = {"status": "timeout", "label": "Runtime Analysis: Timed Out"}
     elif exec_status == "missing_runtime":
         runtime_status = {"status": "missing_runtime", "label": "Runtime Analysis: Runtime Missing"}
+    elif input_errs:
+        runtime_status = {"status": "input_error", "label": "Runtime Analysis: Input Required (stdin)"}
     else:
         runtime_status = {"status": "error", "label": "Runtime Analysis: Error"}
 

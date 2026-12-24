@@ -122,6 +122,11 @@ export const UniversalErrorDiagnosticCard: React.FC<
     }
   };
 
+  const isInputOrEnvError =
+    diagnostic.category === 'Input Handling Error' ||
+    diagnostic.category === 'Execution Environment Error' ||
+    diagnostic.category === 'MISSING_STANDARD_INPUT';
+
   return (
     <div
       className={`p-4 rounded-xl bg-slate-50/90 dark:bg-[#0B1117]/95 border ${sevMeta.borderCls} space-y-3 text-xs transition-all`}
@@ -142,7 +147,9 @@ export const UniversalErrorDiagnosticCard: React.FC<
                 : 'text-rose-600 dark:text-rose-300'
             }`}
           >
-            {diagnostic.errorType}
+            {isInputOrEnvError && !diagnostic.errorType.includes(diagnostic.category)
+              ? `${diagnostic.category} · ${diagnostic.errorType}`
+              : diagnostic.errorType}
           </span>
           <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium border ${sevMeta.cls}`}>
             {statusLabel}
@@ -215,20 +222,31 @@ export const UniversalErrorDiagnosticCard: React.FC<
       )}
 
       {/* 5. Incorrect Token/Expression -> 6. Suggested Correction & 7. Confidence */}
-      <div className="flex flex-wrap items-center gap-2.5">
-        <div className="px-2.5 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/30 font-mono">
+      <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 min-w-0">
+        {isInputOrEnvError ? (
+          <div className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 font-mono max-w-full break-words">
+            <span className="text-slate-500 dark:text-slate-400">Code Status: </span>
+            <span className="font-semibold text-amber-700 dark:text-amber-300">
+              {diagnostic.statusBadge || 'Valid input statement — environment / stdin issue'}
+            </span>
+          </div>
+        ) : (
+          <div className="px-2.5 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/30 font-mono max-w-full break-words">
+            <span className="text-slate-500 dark:text-slate-400">
+              {isLogical ? 'Actual Expression: ' : 'Incorrect Token / Expr: '}
+            </span>
+            <span className="font-semibold text-rose-600 dark:text-rose-300">
+              {diagnostic.incorrectToken || 'Not available'}
+            </span>
+          </div>
+        )}
+
+        <ArrowRight className="hidden sm:block w-3.5 h-3.5 text-slate-400 shrink-0" />
+
+        <div className="px-2.5 py-1.5 rounded-lg bg-emerald-500/12 border border-emerald-500/35 font-mono max-w-full break-words">
           <span className="text-slate-500 dark:text-slate-400">
-            {isLogical ? 'Actual Expression: ' : 'Incorrect Token / Expr: '}
+            {isInputOrEnvError ? 'Suggested Solution: ' : 'Suggested Correction: '}
           </span>
-          <span className="font-semibold text-rose-600 dark:text-rose-300">
-            {diagnostic.incorrectToken || 'Not available'}
-          </span>
-        </div>
-
-        <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-
-        <div className="px-2.5 py-1.5 rounded-lg bg-emerald-500/12 border border-emerald-500/35 font-mono">
-          <span className="text-slate-500 dark:text-slate-400">Suggested Correction: </span>
           <span className="font-semibold text-emerald-700 dark:text-emerald-300">
             {diagnostic.suggestedCorrection ||
               (isLogical

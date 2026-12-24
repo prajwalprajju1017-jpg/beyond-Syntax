@@ -471,8 +471,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         )}
 
-        <div className="grid lg:grid-cols-12 gap-6 items-stretch">
-          <div className="lg:col-span-7">
+        <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-12 gap-6 items-stretch min-w-0">
+          <div className="lg:col-span-7 min-w-0 w-full max-w-full">
             <ConceptOrbit3D
               nodes={conceptNodes}
               selectedId={selectedConceptNode?.id}
@@ -762,7 +762,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </section>
 
       {/* Weekly Activity Chart & Concept Mastery */}
-      <section className="grid lg:grid-cols-12 gap-6">
+      <section className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-12 gap-6 min-w-0">
         <InteractiveCard
           tiltIntensity={0}
           className="lg:col-span-7 p-6 rounded-2xl bg-white/80 dark:bg-[#111922]/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/90 space-y-4"

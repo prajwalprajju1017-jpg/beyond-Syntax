@@ -828,9 +828,9 @@ export const CodeStudioView: React.FC<CodeStudioViewProps> = ({
           }}
         />
       )}
-      <div className="grid lg:grid-cols-12 gap-5 items-start">
+      <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-12 gap-4 sm:gap-5 items-start min-w-0">
         {/* Left Pane: Code Editor + Stdin + Output */}
-        <div className="lg:col-span-7 space-y-4">
+        <div className="lg:col-span-7 space-y-4 min-w-0 max-w-full">
           <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-[#111922]/85 backdrop-blur-md">
             <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
               <div className="flex flex-wrap items-center gap-2">
@@ -1525,7 +1525,7 @@ export const CodeStudioView: React.FC<CodeStudioViewProps> = ({
         </div>
 
         {/* Right Pane: AI Concept Analysis & Targeted Check */}
-        <div className="lg:col-span-5 space-y-4">
+        <div className="lg:col-span-5 space-y-4 min-w-0 max-w-full">
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-[#111922]/85 backdrop-blur-md p-5 space-y-5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">

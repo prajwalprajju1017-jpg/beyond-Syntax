@@ -50,6 +50,41 @@ def analyze_c_cpp_compiler_output(
     filename = "main.c" if language == "c" else "main.cpp"
     pattern = re.compile(rf"(?:^|[/\\]){re.escape(filename)}:(\d+):(\d+):\s*(fatal error|error|warning|note):\s*(.+)", re.M)
 
+    # Detect C++ stream input failure / EOF exceptions (e.g. cin.exceptions / std::ios_base::failure)
+    if language == "cpp" and any(k in stderr for k in ("std::ios_base::failure", "basic_istream", "eofbit", "failbit")):
+        err_line_m = re.search(rf"{re.escape(filename)}:(\d+)", stderr)
+        ln = int(err_line_m.group(1)) if err_line_m else None
+        raw_line = source_lines[ln - 1] if ln and 1 <= ln <= len(source_lines) else ""
+        diagnostics.append(UniversalDiagnostic(
+            id=f"cpp-input-{ln or 0}",
+            errorType="Input Handling Error",
+            category="Input Handling Error",
+            severity="error",
+            priority=3,
+            source="runtime_evidence",
+            line=ln,
+            column=1 if ln else None,
+            endLine=ln,
+            endColumn=(len(raw_line) + 1) if raw_line else None,
+            actualEvidence=stderr.strip().splitlines()[0][:240],
+            codeLine=raw_line,
+            incorrectToken=None,
+            suggestedCorrection=(
+                "1. Provide the required input in the Code Studio input panel. "
+                "2. Verify that the input format matches your cin/getline types. "
+                "3. For multiple inputs, provide all required values separated by spaces or new lines."
+            ),
+            confidence=0.95,
+            confidenceLabel="high",
+            contextualAnalysis=(
+                "The C++ input stream reached EOF or failed to parse the provided stdin. "
+                "Your input statement is valid — this is not a syntax error."
+            ),
+            technicalDetails=stderr.strip(),
+            statusBadge="Valid Code · Stdin Missing / Invalid",
+        ))
+        return diagnostics
+
     # Detect AddressSanitizer / UBSan / Windows access violation / SIGSEGV / C++ exceptions
     if (
         "AddressSanitizer" in stderr
@@ -313,11 +348,55 @@ def analyze_java_output(stderr: str, source_lines: list[str]) -> list[UniversalD
         category = "Runtime Error"
         suggested = "Inspect the exception trace and variable states before the failing line."
         analysis = first_line
-        if "NoSuchElementException" in short_exc and any("Scanner" in l for l in source_lines):
-            category = "MISSING_STANDARD_INPUT"
-            short_exc = "Missing Standard Input"
-            suggested = "Provide input lines in Custom Program Input (stdin) before running Scanner."
-            analysis = "Scanner attempted to read from standard input, but no stdin data was provided."
+        incorrect_token: str | None = raw_line.strip() or None
+        status_badge: str | None = None
+        has_scanner = any("Scanner" in l for l in source_lines)
+        has_reader = any("readLine(" in l or "BufferedReader" in l for l in source_lines)
+
+        if "NoSuchElementException" in short_exc and has_scanner:
+            category = "Input Handling Error"
+            short_exc = "Input Handling Error (NoSuchElementException)"
+            incorrect_token = None
+            status_badge = "Valid Code · Stdin Missing"
+            suggested = (
+                "1. Provide the required input in the Code Studio input panel. "
+                "2. Verify that the input format matches Scanner expectations. "
+                "3. If multiple inputs are requested, provide all required values on separate lines."
+            )
+            analysis = (
+                "The program requested input via Scanner, but no input (or not enough values) was available "
+                "through the execution environment. Your input statement is valid — this is not a syntax error."
+            )
+        elif "InputMismatchException" in short_exc and has_scanner:
+            category = "Input Handling Error"
+            short_exc = "Input Handling Error (InputMismatchException)"
+            incorrect_token = None
+            status_badge = "Valid Code · Invalid Input Format"
+            suggested = (
+                "1. Check the input value in the Code Studio input panel. "
+                "2. Make sure it matches the type requested (e.g., integer for nextInt(), decimal for nextDouble()). "
+                "3. Provide multiple values separated by spaces or new lines."
+            )
+            analysis = (
+                "Scanner read input that did not match the expected data type. "
+                "Your Java code syntax is valid — update the input format."
+            )
+        elif has_reader and (
+            ("NumberFormatException" in short_exc and "null" in first_line.lower())
+            or ("NullPointerException" in short_exc and "null" in first_line.lower())
+        ):
+            category = "Input Handling Error"
+            short_exc = "Input Handling Error (EOF from readLine)"
+            incorrect_token = None
+            status_badge = "Valid Code · Stdin Missing"
+            suggested = (
+                "1. Provide the required input lines in the Code Studio input panel. "
+                "2. Guard against EOF with `if (line == null) return;` before parsing or calling methods on the line."
+            )
+            analysis = (
+                "BufferedReader.readLine() returned `null` because standard input was empty or reached EOF. "
+                "Your input statement is valid — this is not a syntax error."
+            )
         elif "NullPointerException" in short_exc:
             suggested = "Initialize the object reference (non-null) before accessing its fields or methods."
             analysis = "Java threw NullPointerException because an object/array variable evaluated to null."
@@ -336,7 +415,7 @@ def analyze_java_output(stderr: str, source_lines: list[str]) -> list[UniversalD
             errorType=short_exc or "JavaRuntimeError",
             category=category,
             severity="error",
-            priority=3 if category == "MISSING_STANDARD_INPUT" else 2,
+            priority=3 if category == "Input Handling Error" else 2,
             source="runtime_evidence",
             line=ln,
             column=1 if ln else None,
@@ -344,12 +423,13 @@ def analyze_java_output(stderr: str, source_lines: list[str]) -> list[UniversalD
             endColumn=(len(raw_line) + 1) if raw_line else None,
             actualEvidence=first_line[:240],
             codeLine=raw_line,
-            incorrectToken=raw_line.strip() or None,
+            incorrectToken=incorrect_token,
             suggestedCorrection=suggested,
-            confidence=0.91,
+            confidence=0.95 if category == "Input Handling Error" else 0.91,
             confidenceLabel="high",
             contextualAnalysis=analysis,
             technicalDetails=stderr.strip(),
+            statusBadge=status_badge,
         ))
     return diagnostics
 
@@ -366,25 +446,71 @@ def analyze_javascript_output(stderr: str, source_lines: list[str]) -> list[Univ
         stderr.strip().splitlines()[0],
     )
     err_type = err_line.split(":")[0].strip() if ":" in err_line else "RuntimeError"
+    category = "Syntax Error" if err_type == "SyntaxError" else "Runtime Error"
+    incorrect_token: str | None = raw_line.strip() or None
+    suggested: str | None = "Verify property existence or syntax near the reported line." if err_type == "TypeError" else None
+    analysis = err_line
+    confidence = 0.88
+    conf_label = "moderate"
+    status_badge: str | None = None
+
+    uses_stdin = any(k in l for l in source_lines for k in ("readFileSync(0", "readline", "process.stdin"))
+    if err_type == "ReferenceError" and re.search(r"\b(prompt|alert|confirm)\s+is not defined\b", err_line):
+        api_name = re.search(r"\b(prompt|alert|confirm)\b", err_line).group(1)  # type: ignore[union-attr]
+        category = "Execution Environment Error"
+        err_type = f"Browser-Only API ({api_name})"
+        incorrect_token = None
+        status_badge = "Environment Difference · Node.js"
+        suggested = (
+            "1. The sandbox runs JavaScript in Node.js (where browser `prompt()`/`alert()`/`confirm()` do not exist). "
+            "2. Read stdin using `const input = require('fs').readFileSync(0, 'utf8').trim();` and pass values in the Code Studio Input panel."
+        )
+        analysis = (
+            f"`{api_name}()` is a browser-only API and is unavailable in the server-side Node.js execution environment. "
+            "This is an execution environment limitation, not a JavaScript syntax error."
+        )
+        confidence = 0.96
+        conf_label = "high"
+    elif uses_stdin and (
+        any(k in stderr for k in ("EAGAIN", "EOF", "ERR_INVALID_ARG_TYPE"))
+        or (err_type == "TypeError" and ("undefined" in err_line or "null" in err_line))
+    ):
+        category = "Input Handling Error"
+        err_type = f"Input Handling Error ({err_type})"
+        incorrect_token = None
+        status_badge = "Valid Code · Stdin Missing / Exhausted"
+        suggested = (
+            "1. Provide the required input in the Code Studio input panel. "
+            "2. If multiple lines are expected, supply each value on its own line. "
+            "3. Guard against empty lines before calling `.trim()` or `.split()`."
+        )
+        analysis = (
+            "The program tried to read from standard input, but stdin was empty or exhausted before enough values were read. "
+            "Your input handling syntax is valid."
+        )
+        confidence = 0.92
+        conf_label = "high"
+
     return [
         UniversalDiagnostic(
             id=f"js-{err_type}-{ln or 0}",
             errorType=err_type,
-            category="Syntax Error" if err_type == "SyntaxError" else "Runtime Error",
+            category=category,
             severity="error",
-            priority=1 if err_type == "SyntaxError" else 4,
-            source="compiler_evidence",
+            priority=1 if err_type == "SyntaxError" else (3 if category in ("Input Handling Error", "Execution Environment Error") else 4),
+            source="runtime_evidence" if category in ("Input Handling Error", "Execution Environment Error") else "compiler_evidence",
             line=ln,
             column=col,
             endLine=ln,
             endColumn=(len(raw_line) + 1) if raw_line else None,
             actualEvidence=err_line,
             codeLine=raw_line,
-            incorrectToken=raw_line.strip() or None,
-            suggestedCorrection="Verify property existence or syntax near the reported line." if err_type == "TypeError" else None,
-            confidence=0.88,
-            confidenceLabel="moderate",
-            contextualAnalysis=err_line,
+            incorrectToken=incorrect_token,
+            suggestedCorrection=suggested,
+            confidence=confidence,
+            confidenceLabel=conf_label,
+            contextualAnalysis=analysis,
             technicalDetails=stderr.strip(),
+            statusBadge=status_badge,
         )
     ]
