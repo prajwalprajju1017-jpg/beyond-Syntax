@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
 import { mapStudentRow, store } from './store.ts';
 import { loadStudentByIdFromSupabase } from './supabase.ts';
+import { getAllowedOrigins, isTrustedOrigin } from './security.ts';
 
 const SESSION_SECRET =
   process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16
@@ -129,13 +130,14 @@ export async function requireAuth(
       const isMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase());
       if (isMutation) {
         const xReqWith = req.headers['x-requested-with'];
-        const origin = req.headers.origin;
-        const host = req.headers['x-forwarded-host'] || req.headers.host;
-        const originMatchesHost =
-          typeof origin === 'string' &&
-          typeof host === 'string' &&
-          origin.includes(host.split(',')[0].trim());
-        if (xReqWith !== 'XMLHttpRequest' && !originMatchesHost) {
+        const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+        const allowedOrigins = getAllowedOrigins();
+        const originIsTrusted = isTrustedOrigin(origin, allowedOrigins);
+        if (origin && !originIsTrusted) {
+          res.status(403).json({ error: 'Cross-origin request verification failed.' });
+          return;
+        }
+        if (xReqWith !== 'XMLHttpRequest' && !originIsTrusted) {
           res.status(403).json({ error: 'Cross-origin request verification failed.' });
           return;
         }

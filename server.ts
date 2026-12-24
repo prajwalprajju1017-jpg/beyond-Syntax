@@ -32,6 +32,13 @@ import {
   type AuthenticatedRequest,
 } from './server/auth.ts';
 import {
+  createConcurrencyLimiter,
+  createRateLimiter,
+  getAllowedOrigins,
+  isTrustedOrigin,
+  securityHeaders,
+} from './server/security.ts';
+import {
   analyzeCodeUniversallyInSandbox,
   analyzePythonSyntaxInSandbox,
   capturePythonTraceSummary,
@@ -174,18 +181,14 @@ function persistGeminiKeyToEnv(apiKey: string) {
 
 async function startServer() {
   const app = express();
-  const allowedOrigins = new Set([
-    'https://beyond-syntax-app.vercel.app',
-    'http://localhost:3000',
-    'http://localhost:5173',
-    ...(process.env.ALLOWED_ORIGINS || '')
-      .split(',')
-      .map((s) => s.trim().replace(/\/+$/, ''))
-      .filter(Boolean),
-  ]);
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+  app.use(securityHeaders);
+
+  const allowedOrigins = getAllowedOrigins();
   app.use((req, res, next) => {
-    const origin = req.headers.origin;
-    if (origin && allowedOrigins.has(origin.replace(/\/+$/, ''))) {
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+    if (origin && isTrustedOrigin(origin, allowedOrigins)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -194,15 +197,63 @@ async function startServer() {
         'Access-Control-Allow-Headers',
         'Content-Type, Authorization, X-Requested-With, Accept'
       );
-      res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+      res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, Retry-After');
     }
     if (req.method === 'OPTIONS') {
+      if (origin && !isTrustedOrigin(origin, allowedOrigins)) {
+        res.status(403).end();
+        return;
+      }
       res.status(204).end();
       return;
     }
     next();
   });
   app.use(express.json({ limit: '200kb' }));
+
+  // Tiered rate limiting (per-process; recommend Redis for multi-instance deployments)
+  const generalLimiter = createRateLimiter({
+    name: 'general',
+    windowMs: 60_000,
+    max: 180,
+    message: 'Too many API requests. Please slow down and try again shortly.',
+  });
+  const authLimiter = createRateLimiter({
+    name: 'auth',
+    windowMs: 15 * 60_000,
+    max: 20,
+    message: 'Too many authentication attempts. Please wait a few minutes before retrying.',
+  });
+  const aiLimiter = createRateLimiter({
+    name: 'ai',
+    windowMs: 60_000,
+    max: 20,
+    keyBy: 'userOrIp',
+    message: 'AI request rate limit reached. Please wait a moment before sending another prompt.',
+  });
+  const sandboxLimiter = createRateLimiter({
+    name: 'sandbox',
+    windowMs: 60_000,
+    max: 15,
+    keyBy: 'userOrIp',
+    message: 'Code execution rate limit reached. Please wait a moment before running code again.',
+  });
+  const sandboxConcurrency = createConcurrencyLimiter(3, 'code execution');
+
+  app.use('/api', generalLimiter);
+  app.use(
+    [
+      '/api/auth/login',
+      '/api/auth/register',
+      '/api/auth/forgot-password',
+      '/api/auth/reset-password',
+      '/api/auth/guest',
+    ],
+    authLimiter
+  );
+  // Note: aiLimiter and sandboxLimiter/sandboxConcurrency are attached
+  // directly on their routes AFTER `requireAuth` so rate-limit buckets key
+  // by authenticated studentId (preventing shared NAT/campus IP collisions).
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -234,7 +285,7 @@ async function startServer() {
     res.json(getTranslationBundle(req.params.lang));
   });
 
-  app.post('/api/i18n/translate', requireAuth, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/i18n/translate', requireAuth, aiLimiter, async (req: AuthenticatedRequest, res) => {
     const { text, targetLanguage } = req.body ?? {};
     if (typeof text !== 'string' || !text.trim() || text.length > 4000) {
       res.status(400).json({ error: 'Provide non-empty text (max 4000 chars) to translate.' });
@@ -273,13 +324,10 @@ async function startServer() {
   });
 
   app.post('/api/ai/config', requireAuth, async (req: AuthenticatedRequest, res) => {
-    const hostHeader = String(req.headers.host || '');
-    const isLocalHost =
-      hostHeader.startsWith('localhost') || hostHeader.startsWith('127.0.0.1');
-    if (process.env.NODE_ENV === 'production' && !isLocalHost) {
+    if (process.env.NODE_ENV === 'production') {
       res.status(403).json({
         ok: false,
-        error: 'Runtime API key configuration is only allowed on localhost.',
+        error: 'Runtime API key configuration is disabled in production.',
       });
       return;
     }
@@ -321,7 +369,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/ai/test', requireAuth, async (_req, res) => {
+  app.post('/api/ai/test', requireAuth, aiLimiter, async (_req, res) => {
     try {
       const result = await testGeminiConnection();
       res.json(result);
@@ -473,14 +521,15 @@ async function startServer() {
       res.status(400).json({ error: 'Please provide a valid email address.' });
       return;
     }
+    const genericMessage =
+      'If an account matches that email, a 6-digit password reset code has been issued (valid for 15 minutes).';
+
     const cleanEmail = email.trim().toLowerCase();
     const row =
       findStudentByEmail(cleanEmail) || (await loadStudentByEmailFromSupabase(cleanEmail));
 
     if (!row) {
-      res.json({
-        message: 'If an account matches that email, a reset code has been generated.',
-      });
+      res.json({ message: genericMessage });
       return;
     }
 
@@ -492,12 +541,20 @@ async function startServer() {
     row.reset_token_expires = expires;
     void syncStudentToSupabase(row);
 
-    // Since there is no external SMTP relay configured in the local sandbox,
-    // surface the one-time verification code in the preview response so the student can test reset end-to-end.
-    res.json({
-      message: 'A 6-digit password reset code has been issued (valid for 15 minutes).',
-      previewResetCode: resetCode,
-    });
+    // SECURITY: Never expose reset codes in production responses.
+    // Only allow dev preview code when explicitly opted in outside production.
+    if (
+      process.env.NODE_ENV !== 'production' &&
+      process.env.ALLOW_DEV_RESET_CODE === 'true'
+    ) {
+      res.json({
+        message: genericMessage,
+        previewResetCode: resetCode,
+      });
+      return;
+    }
+
+    res.json({ message: genericMessage });
   });
 
   app.post('/api/auth/reset-password', async (req, res) => {
@@ -1057,7 +1114,7 @@ async function startServer() {
   // ==========================================
   // Visual Code Thinking — Execution Tracing & Step Explanations
   // ==========================================
-  app.post('/api/visualizer/trace', requireAuth, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/visualizer/trace', requireAuth, sandboxLimiter, sandboxConcurrency, async (req: AuthenticatedRequest, res) => {
     const studentId = req.studentId!;
     const { language = 'python', code, stdin = '', max_frames = 300 } = req.body ?? {};
     const lang = typeof language === 'string' ? language.toLowerCase().trim() : 'python';
@@ -1152,7 +1209,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/visualizer/trace/:traceId/explain', requireAuth, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/visualizer/trace/:traceId/explain', requireAuth, aiLimiter, async (req: AuthenticatedRequest, res) => {
     const studentId = req.studentId!;
     const student = req.student!;
     const { traceId } = req.params;
@@ -1325,7 +1382,7 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.post('/api/studio/syntax-check', requireAuth, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/studio/syntax-check', requireAuth, sandboxLimiter, sandboxConcurrency, async (req: AuthenticatedRequest, res) => {
     const { language = 'python', sourceCode = '' } = req.body ?? {};
     if (typeof sourceCode !== 'string') {
       res.status(400).json({ error: 'sourceCode must be a string.' });
@@ -1343,7 +1400,7 @@ async function startServer() {
     res.json(result);
   });
 
-  app.post('/api/studio/analyze', requireAuth, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/studio/analyze', requireAuth, sandboxLimiter, sandboxConcurrency, async (req: AuthenticatedRequest, res) => {
     const {
       language = 'python',
       sourceCode = '',
@@ -1373,7 +1430,7 @@ async function startServer() {
     res.json(report);
   });
 
-  app.post('/api/studio/explain-diagnostic', requireAuth, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/studio/explain-diagnostic', requireAuth, aiLimiter, async (req: AuthenticatedRequest, res) => {
     const student = req.student!;
     const {
       language = 'python',
@@ -1437,7 +1494,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/studio/explain-syntax', requireAuth, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/studio/explain-syntax', requireAuth, aiLimiter, async (req: AuthenticatedRequest, res) => {
     const student = req.student!;
     const {
       sourceCode = '',
@@ -1843,7 +1900,7 @@ async function startServer() {
     return { report, executedTests };
   }
 
-  app.post('/api/studio/logical-analyze', requireAuth, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/studio/logical-analyze', requireAuth, sandboxLimiter, sandboxConcurrency, async (req: AuthenticatedRequest, res) => {
     const student = req.student!;
     const {
       language = 'python',
@@ -1917,7 +1974,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/studio/run', requireAuth, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/studio/run', requireAuth, sandboxLimiter, sandboxConcurrency, async (req: AuthenticatedRequest, res) => {
     const studentId = req.studentId!;
     const student = req.student!;
     const {
@@ -2118,7 +2175,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/studio/explain', requireAuth, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/studio/explain', requireAuth, aiLimiter, async (req: AuthenticatedRequest, res) => {
     const student = req.student!;
     const { language, sourceCode, stdin, execution, explanationLanguages } = req.body ?? {};
 
@@ -2307,7 +2364,7 @@ async function startServer() {
     };
   }
 
-  app.post('/api/studio/concept-check/generate', requireAuth, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/studio/concept-check/generate', requireAuth, aiLimiter, async (req: AuthenticatedRequest, res) => {
     const studentId = req.studentId!;
     const student = req.student!;
     const {
@@ -2821,7 +2878,7 @@ async function startServer() {
     res.json({ paths, messages });
   });
 
-  app.post('/api/mentor/paths', requireAuth, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/mentor/paths', requireAuth, aiLimiter, async (req: AuthenticatedRequest, res) => {
     const studentId = req.studentId!;
     const student = req.student!;
     const { topic, language, explanationLanguages } = req.body ?? {};
@@ -3008,7 +3065,7 @@ async function startServer() {
     }
   );
 
-  app.post('/api/mentor/chat', requireAuth, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/mentor/chat', requireAuth, aiLimiter, async (req: AuthenticatedRequest, res) => {
     const studentId = req.studentId!;
     const student = req.student!;
     const { message, pathId, explanationLanguages } = req.body ?? {};
@@ -3136,7 +3193,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/practice/mistake-quiz', requireAuth, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/practice/mistake-quiz', requireAuth, aiLimiter, async (req: AuthenticatedRequest, res) => {
     const studentId = req.studentId!;
     const student = req.student!;
     const { explanationLanguages } = req.body ?? {};
@@ -3429,7 +3486,7 @@ async function startServer() {
     res.json({ sessions });
   });
 
-  app.post('/api/practice/challenge-submit', requireAuth, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/practice/challenge-submit', requireAuth, sandboxLimiter, sandboxConcurrency, async (req: AuthenticatedRequest, res) => {
     const studentId = req.studentId!;
     const { challengeId, language, sourceCode, sessionId = null, mode = 'submit' } = req.body ?? {};
     const isFinalSubmit = mode !== 'run';
@@ -3584,7 +3641,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/ast/tree', requireAuth, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/ast/tree', requireAuth, sandboxLimiter, sandboxConcurrency, async (req: AuthenticatedRequest, res) => {
     const { code } = req.body ?? {};
     if (typeof code !== 'string' || !code.trim()) {
       res.status(400).json({ error: 'Provide Python source code to build its AST tree.' });
